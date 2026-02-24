@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Inventory Supabase + Scan</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script src="https://unpkg.com/html5-qrcode"></script>
+  <style>
+    body { font-family: Arial; padding: 10px; }
+    input, button { margin: 4px 0; width: 100%; padding: 6px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+    th, td { border: 1px solid #ccc; padding: 6px; }
+    th { background: #eee; }
+    #reader { width: 100%; max-width: 300px; margin: 10px auto; }
+  </style>
+</head>
+
+<body>
+
+<h2>Inventory Produk</h2>
+
+<input id="barcode" placeholder="Barcode">
+<button id="scanBtn">📷 Scan Barcode</button>
+
+<input id="nama" placeholder="Nama Produk">
+<input id="stok" type="number" placeholder="Stok">
+<input id="harga_beli" type="number" placeholder="Harga Beli">
+<input id="harga_jual" type="number" placeholder="Harga Jual">
+<button id="tambahBtn">Tambah Produk</button>
+
+<div id="reader"></div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Barcode</th>
+      <th>Nama</th>
+      <th>Stok</th>
+      <th>Harga Beli</th>
+      <th>Harga Jual</th>
+      <th>Aksi</th>
+    </tr>
+  </thead>
+  <tbody id="listProduk">
+    <tr><td colspan="6">Loading...</td></tr>
+  </tbody>
+</table>
+
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+/* === SUPABASE === */
+const supabase = createClient(
+  "https://mzfqoatpsleaxtocbamm.supabase.co",
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im16ZnFvYXRwc2xlYXh0b2NiYW1tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEzMTAxODksImV4cCI6MjA4Njg4NjE4OX0.WsiVlc7zzrEGCZXky_EYv6qrnuxnvg9ESSa8POWl0gQ"
+);
+
+/* === LOAD DATA === */
+async function loadProduk() {
+  const tbody = document.getElementById("listProduk");
+  const { data, error } = await supabase.from("products").select("*").order("nama");
+
+  if (error) {
+    tbody.innerHTML = `<tr><td colspan="6">${error.message}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = "";
+  data.forEach(p => {
+    tbody.innerHTML += `
+      <tr>
+        <td>${p.barcode}</td>
+        <td>${p.nama}</td>
+        <td>${p.stok}</td>
+        <td>${p.harga_beli}</td>
+        <td>${p.harga_jual}</td>
+        <td>
+          <button onclick="hapus('${p.barcode}')">Hapus</button>
+        </td>
+      </tr>
+    `;
+  });
+}
+
+/* === TAMBAH === */
+document.getElementById("tambahBtn").onclick = async () => {
+  const barcode = document.getElementById("barcode").value.trim();
+  const nama = document.getElementById("nama").value.trim();
+  const stok = parseInt(document.getElementById("stok").value || 0);
+  const harga_beli = parseInt(document.getElementById("harga_beli").value || 0);
+  const harga_jual = parseInt(document.getElementById("harga_jual").value || 0);
+
+  if (!barcode || !nama) return alert("Barcode & Nama wajib");
+
+  const { error } = await supabase.from("products").insert([
+    { barcode, nama, stok, harga_beli, harga_jual }
+  ]);
+
+  if (error) alert(error.message);
+  else {
+    document.querySelectorAll("input").forEach(i => i.value = "");
+    loadProduk();
+  }
+};
+
+/* === HAPUS === */
+window.hapus = async (barcode) => {
+  if (!confirm("Hapus produk?")) return;
+  const { error } = await supabase.from("products").delete().eq("barcode", barcode);
+  if (error) alert(error.message);
+  else loadProduk();
+};
+
+/* === SCAN BARCODE === */
+let scanner;
+document.getElementById("scanBtn").onclick = () => {
+  if (!scanner) {
+    scanner = new Html5Qrcode("reader");
+  }
+
+  scanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: 250 },
+    (text) => {
+      document.getElementById("barcode").value = text;
+      scanner.stop();
+      document.getElementById("reader").innerHTML = "";
+    },
+    err => console.log(err)
+  );
+};
+
+document.addEventListener("DOMContentLoaded", loadProduk);
+</script>
+
+</body>
+</html>
